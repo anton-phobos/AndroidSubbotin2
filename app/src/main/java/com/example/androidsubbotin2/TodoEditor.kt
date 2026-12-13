@@ -41,6 +41,8 @@ private val colors = listOf(
 @Composable
 fun TodoEditor(
     item: TodoItem? = null,
+    canSave: Boolean = true,
+    saveError: String? = null,
     paletteResult: Int? = null,
     onPaletteResultHandled: () -> Unit = {},
     onOpenPalette: (Int) -> Unit = {},
@@ -98,7 +100,7 @@ fun TodoEditor(
                             unfocusedBorderColor = ink
                         )
                     )
-                    DeadlineField(deadline) { deadline = it }
+                    DeadlineField(deadline, ink) { deadline = it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = done,
@@ -114,10 +116,11 @@ fun TodoEditor(
             onOpenPalette(customColor ?: Color(0xFFCC80FF).toArgb())
         }
         ImportanceOptions(Importance.valueOf(importance)) { importance = it.name }
+        if (saveError != null) Text(saveError, color = MaterialTheme.colorScheme.error)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = onBack) { Text("Назад") }
             Button(
-                enabled = text.isNotBlank(),
+                enabled = canSave && text.isNotBlank(),
                 onClick = {
                     val updated = (item ?: TodoItem(text, Importance.NORMAL)).copy(
                         text = text.trim(),
@@ -154,7 +157,7 @@ internal fun EditorPage(title: String, content: @Composable ColumnScope.() -> Un
 }
 
 @Composable
-private fun DeadlineField(deadline: Long?, onChange: (Long?) -> Unit) {
+private fun DeadlineField(deadline: Long?, ink: Color, onChange: (Long?) -> Unit) {
     val context = LocalContext.current
     Column {
         OutlinedButton(onClick = {
@@ -174,13 +177,13 @@ private fun DeadlineField(deadline: Long?, onChange: (Long?) -> Unit) {
                 current.get(Calendar.MONTH),
                 current.get(Calendar.DAY_OF_MONTH)
             ).show()
-        }) { Text("Выбрать дату", color = LocalContentColor.current) }
+        }) { Text("Выбрать дату", color = ink) }
         if (deadline == null) {
             Text("Дедлайн не выбран")
         } else {
             Text("Дедлайн: " + DateFormat.getDateInstance(DateFormat.LONG).format(Date(deadline)))
             TextButton(onClick = { onChange(null) }) {
-                Text("Сбросить дату", color = LocalContentColor.current)
+                Text("Сбросить дату", color = ink)
             }
         }
     }

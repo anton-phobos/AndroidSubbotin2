@@ -12,8 +12,9 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val todos = (application as App).graph.todos
         setContent {
-            AndroidSubbotin2Theme { TodoNavigation() }
+            AndroidSubbotin2Theme { TodoNavigation(todos) }
         }
     }
 }

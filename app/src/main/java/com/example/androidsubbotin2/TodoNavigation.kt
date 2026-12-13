@@ -12,7 +12,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -22,46 +21,26 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import org.json.JSONArray
 
 private const val ListRoute = "todos"
 private const val EditRoute = "edit?todoId={todoId}"
 private const val PaletteRoute = "colorPicker/{initialColor}"
 private const val ColorResult = "selectedColor"
 
-private val TodosSaver = Saver<List<TodoItem>, String>(
-    save = { items -> JSONArray().apply { items.forEach { put(it.json) } }.toString() },
-    restore = { json ->
-        val array = JSONArray(json)
-        List(array.length()) { index -> TodoItem.parse(array.getJSONObject(index)) }.filterNotNull()
-    }
-)
-
 @Composable
-fun TodoNavigation() {
+fun TodoNavigation(store: TodosStore) {
     val nav = rememberNavController()
-    var items by rememberSaveable(stateSaver = TodosSaver) {
-        mutableStateOf(
-            listOf(
-                TodoItem("Купить молоко", Importance.NORMAL),
-                TodoItem(
-                    "Подготовить проект к сдаче\nПроверить список дел\nДобавить новое дело\nПроверить свайп\nСделать скриншоты",
-                    Importance.HIGH
-                ),
-                TodoItem("Собрать приложение", Importance.LOW, isDone = true)
-            )
-        )
-    }
+    val state by store.state.collectAsState()
 
     NavHost(navController = nav, startDestination = ListRoute) {
         composable(ListRoute) {
             TodoListScreen(
-                items = items,
+                state = state,
                 onAdd = { nav.navigate("edit") { launchSingleTop = true } },
                 onEdit = { id ->
                     nav.navigate("edit?todoId=${Uri.encode(id)}") { launchSingleTop = true }
                 },
-                onDelete = { id -> items = items.filterNot { it.uid == id } }
+                onAction = store::dispatch
             )
         }
         composable(
@@ -73,9 +52,20 @@ fun TodoNavigation() {
             })
         ) { entry ->
             val todoId = entry.arguments?.getString("todoId")
-            val item = items.firstOrNull { it.uid == todoId }
+            val item = state.items.firstOrNull { it.uid == todoId }
             val result by entry.savedStateHandle.getStateFlow<Int?>(ColorResult, null).collectAsState()
+            var pendingSaveId by rememberSaveable { mutableStateOf<String?>(null) }
+            LaunchedEffect(state.savedId, pendingSaveId) {
+                if (pendingSaveId != null && pendingSaveId == state.savedId &&
+                    nav.currentBackStackEntry == entry
+                ) {
+                    pendingSaveId = null
+                    nav.popBackStack()
+                }
+            }
             TodoEditor(
+                canSave = state.canEdit,
+                saveError = state.error.takeIf { pendingSaveId != null },
                 item = item,
                 paletteResult = result,
                 onPaletteResultHandled = { entry.savedStateHandle[ColorResult] = null as Int? },
@@ -84,9 +74,8 @@ fun TodoNavigation() {
                 },
                 onBack = { nav.popBackStack() },
                 onSave = { updated ->
-                    items = if (item == null) items + updated
-                    else items.map { if (it.uid == updated.uid) updated else it }
-                    nav.popBackStack()
+                    pendingSaveId = updated.uid
+                    store.dispatch(TodosAction.Save(updated))
                 }
             )
         }
