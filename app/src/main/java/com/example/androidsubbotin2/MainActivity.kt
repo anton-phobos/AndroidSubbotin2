@@ -13,7 +13,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            AndroidSubbotin2Theme { TodoEditor() }
+            AndroidSubbotin2Theme { TodoNavigation() }
         }
     }
 }

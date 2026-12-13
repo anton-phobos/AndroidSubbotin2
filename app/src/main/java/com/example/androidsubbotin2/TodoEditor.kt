@@ -1,7 +1,6 @@
 package com.example.androidsubbotin2
 
 import android.app.DatePickerDialog
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -40,54 +40,48 @@ private val colors = listOf(
 
 @Composable
 fun TodoEditor(
-    initialText: String = "",
-    initialDone: Boolean = false
+    item: TodoItem? = null,
+    paletteResult: Int? = null,
+    onPaletteResultHandled: () -> Unit = {},
+    onOpenPalette: (Int) -> Unit = {},
+    onBack: () -> Unit = {},
+    onSave: (TodoItem) -> Unit = {}
 ) {
-    var text by rememberSaveable { mutableStateOf(initialText) }
-    var done by rememberSaveable { mutableStateOf(initialDone) }
-    var deadline by rememberSaveable { mutableStateOf<Long?>(null) }
-    var importance by rememberSaveable { mutableStateOf(Importance.NORMAL.name) }
-    var selectedColor by rememberSaveable { mutableIntStateOf(0) }
-    var customColor by rememberSaveable { mutableStateOf<Int?>(null) }
-    var pickerOpen by rememberSaveable { mutableStateOf(false) }
-    var pendingColor by rememberSaveable { mutableIntStateOf(Color(0xFFCC80FF).toArgb()) }
-    val shape = RoundedCornerShape(24.dp)
+    var text by rememberSaveable { mutableStateOf(item?.text.orEmpty()) }
+    var done by rememberSaveable { mutableStateOf(item?.isDone ?: false) }
+    var deadline by rememberSaveable { mutableStateOf(item?.deadline?.time) }
+    var importance by rememberSaveable { mutableStateOf((item?.importance ?: Importance.NORMAL).name) }
+    val initialColor = item?.color ?: Color.White.toArgb()
+    val preset = colors.indexOfFirst { it.second.toArgb() == initialColor }
+    var selectedColor by rememberSaveable { mutableIntStateOf(if (preset < 0) colors.size else preset) }
+    var customColor by rememberSaveable { mutableStateOf(initialColor.takeIf { preset < 0 }) }
     val color = if (selectedColor == colors.size) {
-        Color(customColor ?: pendingColor)
+        Color(checkNotNull(customColor))
     } else {
         colors[selectedColor].second
     }
 
-    fun openPicker() {
-        pendingColor = customColor ?: Color(0xFFCC80FF).toArgb()
-        pickerOpen = true
+    LaunchedEffect(paletteResult) {
+        if (paletteResult != null) {
+            customColor = paletteResult
+            selectedColor = colors.size
+            onPaletteResultHandled()
+        }
     }
 
-    BackHandler(pickerOpen) { pickerOpen = false }
-    if (pickerOpen) {
-        EditorPage("Свой цвет") {
-            ColorPicker(Color(pendingColor)) { pendingColor = it.toArgb() }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { pickerOpen = false }) { Text("Отмена") }
-                Button(onClick = {
-                    customColor = pendingColor
-                    selectedColor = colors.size
-                    pickerOpen = false
-                }) { Text("Готово") }
-            }
-        }
-    } else {
-        EditorPage("Редактирование дела") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = if (done) Color(0xFFE2E2E2) else color,
-                contentColor = Color(0xFF1E2025),
-                shape = shape
+    EditorPage(if (item == null) "Новое дело" else "Редактирование дела") {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = if (done) Color(0xFFE2E2E2) else color,
+            contentColor = Color(0xFF1E2025),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Column(
+                Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Column(
-                    Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
+                val ink = if (!done && color.luminance() < 0.18f) Color.White else Color(0xFF1E2025)
+                CompositionLocalProvider(LocalContentColor provides ink) {
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
@@ -95,30 +89,53 @@ fun TodoEditor(
                         label = { Text("Текст дела") },
                         minLines = 3,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color(0xFF1E2025),
-                            unfocusedTextColor = Color(0xFF1E2025),
-                            focusedLabelColor = Color(0xFF343651),
-                            unfocusedLabelColor = Color(0xFF343651),
-                            cursorColor = Color(0xFF343651),
-                            focusedBorderColor = Color(0xFF343651),
-                            unfocusedBorderColor = Color(0xFF666879)
+                            focusedTextColor = ink,
+                            unfocusedTextColor = ink,
+                            focusedLabelColor = ink,
+                            unfocusedLabelColor = ink,
+                            cursorColor = ink,
+                            focusedBorderColor = ink,
+                            unfocusedBorderColor = ink
                         )
                     )
                     DeadlineField(deadline) { deadline = it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = done, onCheckedChange = { done = it })
+                        Checkbox(
+                            checked = done,
+                            onCheckedChange = { done = it },
+                            colors = CheckboxDefaults.colors(uncheckedColor = ink.copy(alpha = 0.75f))
+                        )
                         Text("Дело сделано")
                     }
                 }
             }
-            ColorOptions(selectedColor, customColor, { selectedColor = it }, ::openPicker)
-            ImportanceOptions(Importance.valueOf(importance)) { importance = it.name }
+        }
+        ColorOptions(selectedColor, customColor, { selectedColor = it }) {
+            onOpenPalette(customColor ?: Color(0xFFCC80FF).toArgb())
+        }
+        ImportanceOptions(Importance.valueOf(importance)) { importance = it.name }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = onBack) { Text("Назад") }
+            Button(
+                enabled = text.isNotBlank(),
+                onClick = {
+                    val updated = (item ?: TodoItem(text, Importance.NORMAL)).copy(
+                        text = text.trim(),
+                        importance = Importance.valueOf(importance),
+                        deadline = deadline?.let(::Date),
+                        color = color.toArgb(),
+                        isDone = done
+                    )
+                    onSave(updated)
+                }
+            ) { Text("Сохранить") }
         }
     }
 }
 
+
 @Composable
-private fun EditorPage(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun EditorPage(title: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
@@ -157,13 +174,13 @@ private fun DeadlineField(deadline: Long?, onChange: (Long?) -> Unit) {
                 current.get(Calendar.MONTH),
                 current.get(Calendar.DAY_OF_MONTH)
             ).show()
-        }) { Text("Выбрать дату", color = Color(0xFF343651)) }
+        }) { Text("Выбрать дату", color = LocalContentColor.current) }
         if (deadline == null) {
             Text("Дедлайн не выбран")
         } else {
             Text("Дедлайн: " + DateFormat.getDateInstance(DateFormat.LONG).format(Date(deadline)))
             TextButton(onClick = { onChange(null) }) {
-                Text("Сбросить дату", color = Color(0xFF343651))
+                Text("Сбросить дату", color = LocalContentColor.current)
             }
         }
     }
@@ -253,7 +270,7 @@ private fun PhonePreview() {
 @Preview(name = "Альбомная ориентация", widthDp = 780, heightDp = 420)
 @Composable
 private fun LandscapePreview() {
-    AndroidSubbotin2Theme { TodoEditor("Купить продукты и забрать заказ") }
+    AndroidSubbotin2Theme { TodoEditor(TodoItem("Купить продукты и забрать заказ", Importance.NORMAL)) }
 }
 
 @Preview(name = "Планшет, готовое дело", widthDp = 840, heightDp = 900)
@@ -261,9 +278,7 @@ private fun LandscapePreview() {
 private fun TabletPreview() {
     AndroidSubbotin2Theme {
         TodoEditor(
-            "Подготовить проект к сдаче: проверить длинный текст, календарь и палитру. " +
-                "Сделать снимки портретного и альбомного режима.",
-            initialDone = true
+            TodoItem("Подготовить проект к сдаче и проверить интерфейс.", Importance.NORMAL, isDone = true)
         )
     }
 }
