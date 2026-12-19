@@ -1,11 +1,12 @@
 package com.example.androidsubbotin2
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -14,6 +15,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -24,6 +27,14 @@ fun TodoListScreen(
     onEdit: (String) -> Unit,
     onAction: (TodosAction) -> Unit
 ) {
+    var tokenDialog by remember { mutableStateOf(false) }
+    if (tokenDialog) ServerTokenDialog(
+        onDismiss = { tokenDialog = false },
+        onSave = { token ->
+            tokenDialog = false
+            onAction(TodosAction.ConfigureToken(token))
+        }
+    )
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(
@@ -42,10 +53,13 @@ fun TodoListScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Мои дела", style = MaterialTheme.typography.headlineSmall)
-                    TextButton(
-                        onClick = { onAction(TodosAction.Refresh) },
-                        enabled = !state.isSaving
-                    ) { Text("Обновить") }
+                    Row {
+                        TextButton(onClick = { tokenDialog = true }, enabled = !state.isSaving) { Text("Сервер") }
+                        TextButton(
+                            onClick = { onAction(TodosAction.Refresh) },
+                            enabled = !state.isSaving
+                        ) { Text("Обновить") }
+                    }
                 }
                 if (state.isLoading || state.isSaving) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 10.dp))
@@ -132,4 +146,33 @@ private fun TodoRow(
             }
         }
     }
+}
+
+@Composable
+private fun ServerTokenDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var token by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Доступ к серверу") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Введите Bearer-токен, выданный преподавателем.")
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = { token = it },
+                    label = { Text("Токен") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = token.trim().isNotEmpty() && token.trim().all { it.code in 33..126 },
+                onClick = { onSave(token.trim()) }
+            ) { Text("Подключить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
 }

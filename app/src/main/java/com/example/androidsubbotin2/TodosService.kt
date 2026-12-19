@@ -15,6 +15,12 @@ class TodosService(private val repository: TodoRepository) {
                     dispatch(TodosAction.Loaded(effect.requestId, items))
                     repository.refreshFromBackend()
                 }
+                is TodosEffect.ConfigureToken -> {
+                    repository.configureToken(effect.token)
+                    val items = repository.loadCache()
+                    dispatch(TodosAction.Loaded(effect.requestId, items))
+                    repository.refreshFromBackend()
+                }
                 is TodosEffect.Store -> {
                     val items = if (effect.savedId != null) {
                         repository.save(effect.items.first { it.uid == effect.savedId })
@@ -31,6 +37,7 @@ class TodosService(private val repository: TodoRepository) {
             dispatch(
                 when (effect) {
                     is TodosEffect.Load -> TodosAction.LoadFailed(effect.requestId)
+                    is TodosEffect.ConfigureToken -> TodosAction.LoadFailed(effect.requestId)
                     is TodosEffect.Store -> TodosAction.StoreFailed
                 }
             )

@@ -14,6 +14,7 @@ data class TodosState(
 
 sealed interface TodosAction {
     data object Refresh : TodosAction
+    class ConfigureToken(val token: String) : TodosAction
     data class Save(val item: TodoItem) : TodosAction
     data class Delete(val uid: String) : TodosAction
     data class CacheChanged(val items: List<TodoItem>) : TodosAction
@@ -25,6 +26,7 @@ sealed interface TodosAction {
 
 sealed interface TodosEffect {
     data class Load(val requestId: Long) : TodosEffect
+    class ConfigureToken(val requestId: Long, val token: String) : TodosEffect
     data class Store(val items: List<TodoItem>, val savedId: String?, val deletedId: String? = null) : TodosEffect
 }
 
@@ -38,6 +40,16 @@ fun reduceTodos(state: TodosState, action: TodosAction): TodosTransition = when 
         TodosTransition(
             state.copy(requestId = requestId, isLoading = true, error = null),
             TodosEffect.Load(requestId)
+        )
+    }
+
+    is TodosAction.ConfigureToken -> if (state.isSaving) {
+        TodosTransition(state)
+    } else {
+        val requestId = state.requestId + 1
+        TodosTransition(
+            state.copy(requestId = requestId, isLoading = true, error = null),
+            TodosEffect.ConfigureToken(requestId, action.token)
         )
     }
 
