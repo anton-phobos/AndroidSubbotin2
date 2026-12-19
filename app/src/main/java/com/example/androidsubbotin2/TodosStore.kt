@@ -1,25 +1,32 @@
 package com.example.androidsubbotin2
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
-/**
- * Экран получает TodosState и передаёт TodosAction. Он зависит только от этих типов и навигации.
- * Исполнитель получает состояние и действие, возвращает переход и не зависит от Android или I/O.
- * Store публикует переходы и передаёт эффекты сервису, который отвечает новыми действиями.
- * Сервис зависит от FileStorage и двух исполнителей потоков. AppGraph связывает компоненты.
- */
+/** ViewModel consumes repository flows and handles actions in the main coroutine scope. */
 class TodosStore(
     private val reducer: (TodosState, TodosAction) -> TodosTransition,
     private val service: TodosService
-) {
+) : ViewModel() {
     private val mutableState = MutableStateFlow(TodosState())
     val state = mutableState.asStateFlow()
+    val events = service.events
 
-    // Вызовы с экрана и ответы сервиса приходят в главный поток.
+    init {
+        viewModelScope.launch {
+            service.observeTodos().collect { dispatch(TodosAction.CacheChanged(it)) }
+        }
+        dispatch(TodosAction.Refresh)
+    }
+
     fun dispatch(action: TodosAction) {
         val transition = reducer(mutableState.value, action)
         mutableState.value = transition.state
-        transition.effect?.let { service.execute(it, ::dispatch) }
+        transition.effect?.let { effect ->
+            viewModelScope.launch { service.execute(effect, ::dispatch) }
+        }
     }
 }

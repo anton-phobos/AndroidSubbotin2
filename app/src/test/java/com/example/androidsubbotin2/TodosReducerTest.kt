@@ -46,7 +46,7 @@ class TodosReducerTest {
     fun failedDeletionLeavesOriginalItemsAndOffersAnotherAttempt() {
         val initial = TodosState(items = listOf(first, second), isLoading = false, hasLoaded = true)
         val pending = reduceTodos(initial, TodosAction.Delete(first.uid))
-        assertEquals(TodosEffect.Store(listOf(second), null), pending.effect)
+        assertEquals(TodosEffect.Store(listOf(second), null, first.uid), pending.effect)
 
         val failure = reduceTodos(pending.state, TodosAction.StoreFailed).state
         assertEquals(listOf(first, second), failure.items)
